@@ -1,0 +1,7 @@
+{"reraNumber":"P52100000001","name":"SYNTHETIC Sample Heights","developer":"SYNTHETIC Developer One","area":"Baner",
+ "address":"Sample address, Baner, Pune","status":"UNDER_CONSTRUCTION","possessionDate":"2027-12-31",
+ "sourceUrl":"https://example.invalid/synthetic-1",
+ "buildings":[{"name":"Wing A","inventory":[
+   {"unitType":"2 BHK","carpetAreaSqft":640.5,"totalUnits":40,"bookedUnits":31},
+   {"unitType":"3 BHK","carpetAreaSqft":890.0,"totalUnits":20,"bookedUnits":9}]},
+  {"name":"Wing B","inventory":[{"unitType":"2 BHK","carpetAreaSqft":655.0,"totalUnits":36,"bookedUnits":36}]}]}
