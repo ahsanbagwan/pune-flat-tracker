@@ -5,6 +5,7 @@
 //!   ingester <dir-with-json> [--no-minio]
 //! Env: DATABASE_URL (postgres://user:pass@host:port/db?sslmode=disable; Aiven needs TLS, see README)
 //!      MINIO_ENDPOINT MINIO_ACCESS_KEY MINIO_SECRET_KEY MINIO_BUCKET MINIO_REGION
+mod demo;
 mod model;
 mod s3;
 
@@ -19,7 +20,10 @@ async fn main() -> Result<()> {
     let mut args: Vec<String> = env::args().skip(1).collect();
     let no_minio = args.iter().any(|a| a == "--no-minio");
     args.retain(|a| a != "--no-minio");
-    let dir = PathBuf::from(args.first().context("usage: ingester <dir> [--no-minio]")?);
+    if args.first().map(String::as_str) == Some("gen-demo") {
+        return gen_demo(&args[1..]).await;
+    }
+    let dir = PathBuf::from(args.first().context("usage: ingester <dir> [--no-minio] | gen-demo [--seed N]")?);
 
     let mut files: Vec<PathBuf> = fs::read_dir(&dir)?
         .filter_map(|e| e.ok().map(|e| e.path()))
@@ -44,7 +48,7 @@ async fn main() -> Result<()> {
         let result: Result<()> = async {
             let rec: ProjectRecord = serde_json::from_slice(&bytes).context("not a valid project record")?;
             rec.validate()?;
-            let raw_key = format!("raw/{}/{}.json", rec.rera_number, &hex::encode(Sha256::digest(&bytes))[..16]);
+            let raw_key = format!("raw/{}/{}.json", rec.key(), &hex::encode(Sha256::digest(&bytes))[..16]);
             if let Some(m) = &minio {
                 m.put(&http, &raw_key, bytes.clone()).await?;
             }
@@ -63,6 +67,24 @@ async fn main() -> Result<()> {
     if failed > 0 {
         std::process::exit(1);
     }
+    Ok(())
+}
+
+async fn gen_demo(args: &[String]) -> Result<()> {
+    let seed = match args.iter().position(|a| a == "--seed") {
+        Some(i) => args.get(i + 1).context("--seed needs a number")?.parse::<u64>()?,
+        None => 42,
+    };
+    let url = env::var("DATABASE_URL").context("DATABASE_URL is not set")?;
+    let (mut db, conn) = tokio_postgres::connect(&url, NoTls).await?;
+    tokio::spawn(async move {
+        if let Err(e) = conn.await {
+            eprintln!("postgres connection error: {e}");
+        }
+    });
+    let today = chrono::Utc::now().date_naive();
+    let (sales, listings) = demo::run(&mut db, seed, today).await?;
+    println!("DEMO DATA: generated {sales} registered transactions and {listings} asking prices (seed {seed}); all rows flagged is_demo");
     Ok(())
 }
 
@@ -89,14 +111,14 @@ async fn upsert(db: &mut tokio_postgres::Client, r: &ProjectRecord, raw_key: Opt
         .get(0);
     let project: i64 = tx
         .query_one(
-            "INSERT INTO project(rera_number,name,developer_id,area_id,address,status,possession_date,source_url,raw_key,fetched_at)
-             VALUES ($1,$2,$3,$4,$5,$6,$7::text::date,$8,$9,now())
-             ON CONFLICT (rera_number) DO UPDATE SET name=EXCLUDED.name, developer_id=EXCLUDED.developer_id,
+            "INSERT INTO project(project_key,rera_number,name,developer_id,area_id,address,status,possession_date,source_url,raw_key,fetched_at)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8::text::date,$9,$10,now())
+             ON CONFLICT (project_key) DO UPDATE SET rera_number=EXCLUDED.rera_number, name=EXCLUDED.name, developer_id=EXCLUDED.developer_id,
                area_id=EXCLUDED.area_id, address=EXCLUDED.address, status=EXCLUDED.status,
                possession_date=EXCLUDED.possession_date, source_url=EXCLUDED.source_url,
                raw_key=COALESCE(EXCLUDED.raw_key, project.raw_key), fetched_at=now()
              RETURNING id",
-            &[&r.rera_number, &r.name, &dev, &area, &r.address, &r.status, &r.possession_date, &r.source_url, &raw_key],
+            &[&r.key(), &r.rera_number, &r.name, &dev, &area, &r.address, &r.status, &r.possession_date, &r.source_url, &raw_key],
         )
         .await?
         .get(0);

@@ -35,10 +35,24 @@ public class ProjectController {
         return repo.search(area, developer, status, clampPage(page), clampSize(size));
     }
 
-    @GetMapping("/projects/{reraNumber}")
-    public ProjectDetail project(@PathVariable String reraNumber) {
-        return repo.detail(reraNumber)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No project " + reraNumber));
+    @GetMapping("/projects/{projectKey}")
+    public ProjectDetail project(@PathVariable String projectKey) {
+        return repo.detail(projectKey)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No project " + projectKey));
+    }
+
+    /** Registered transactions and asking prices for one project. Demo rows carry demo=true. */
+    @GetMapping("/projects/{projectKey}/prices")
+    public ProjectPrices prices(@PathVariable String projectKey) {
+        if (repo.detail(projectKey).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No project " + projectKey);
+        }
+        return repo.prices(projectKey);
+    }
+
+    @GetMapping("/areas/prices")
+    public List<AreaPrice> areaPrices() {
+        return repo.areaPrices();
     }
 
     static int clampPage(int page) {

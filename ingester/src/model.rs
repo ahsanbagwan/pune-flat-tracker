@@ -6,7 +6,9 @@ use serde::Deserialize;
 #[derive(Debug, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectRecord {
-    pub rera_number: String,
+    pub rera_number: Option<String>,
+    /// For old projects with no RERA number: must start with OLD-.
+    pub legacy_code: Option<String>,
     pub name: String,
     pub developer: String,
     pub area: String,
@@ -44,11 +46,26 @@ const STATUSES: [&str; 4] = ["UNDER_CONSTRUCTION", "COMPLETED", "LAPSED", "UNKNO
 
 impl ProjectRecord {
     /// Reject bad data before it reaches the database (the schema CHECKs are the second line).
+    /// The unique key: the RERA number, or the legacy code for old projects.
+    pub fn key(&self) -> &str {
+        self.rera_number.as_deref().or(self.legacy_code.as_deref()).unwrap_or("")
+    }
+
     pub fn validate(&self) -> Result<()> {
-        let r = &self.rera_number;
-        if r.len() < 8 || !r.starts_with('P') || !r[1..].chars().all(|c| c.is_ascii_digit()) {
-            bail!("bad RERA number {r:?} (expected P followed by digits)");
+        match (&self.rera_number, &self.legacy_code) {
+            (Some(r), _) => {
+                if r.len() < 8 || !r.starts_with('P') || !r[1..].chars().all(|c| c.is_ascii_digit()) {
+                    bail!("bad RERA number {r:?} (expected P followed by digits)");
+                }
+            }
+            (None, Some(c)) => {
+                if !c.starts_with("OLD-") || c.len() < 6 {
+                    bail!("bad legacy code {c:?} (expected OLD- followed by an id)");
+                }
+            }
+            (None, None) => bail!("a project needs a reraNumber or, for old projects, a legacyCode"),
         }
+        let r = self.key();
         if self.name.trim().is_empty() || self.developer.trim().is_empty() || self.area.trim().is_empty() {
             bail!("{r}: name, developer and area are required");
         }
@@ -91,6 +108,16 @@ mod tests {
     }
 
     #[test]
+    fn old_project_needs_legacy_code() {
+        let mut r = ok();
+        r.rera_number = None;
+        assert!(r.validate().is_err());
+        r.legacy_code = Some("OLD-BANER-001".into());
+        r.validate().unwrap();
+        assert_eq!(r.key(), "OLD-BANER-001");
+    }
+
+    #[test]
     fn rejects_overbooked_inventory() {
         let mut r = ok();
         r.buildings[0].inventory[0].booked_units = 11;
@@ -100,7 +127,7 @@ mod tests {
     #[test]
     fn rejects_bad_rera_and_status_and_date() {
         let mut r = ok();
-        r.rera_number = "X123".into();
+        r.rera_number = Some("X123".into());
         assert!(r.validate().is_err());
         let mut r = ok();
         r.status = "DONE".into();

@@ -1,0 +1,5 @@
+{"legacyCode":"OLD-BANER-001","name":"SYNTHETIC Old Orchard Society","developer":"SYNTHETIC Developer Three","area":"Baner",
+ "address":"Sample address, Baner, Pune","status":"COMPLETED","possessionDate":"2012-03-31",
+ "buildings":[{"name":"Building 1","inventory":[
+   {"unitType":"2 BHK","carpetAreaSqft":780.0,"totalUnits":24,"bookedUnits":24},
+   {"unitType":"3 BHK","carpetAreaSqft":1050.0,"totalUnits":12,"bookedUnits":11}]}]}
