@@ -5,6 +5,7 @@
 //!   ingester <dir-with-json> [--no-minio]
 //! Env: DATABASE_URL (postgres://user:pass@host:port/db?sslmode=disable; Aiven needs TLS, see README)
 //!      MINIO_ENDPOINT MINIO_ACCESS_KEY MINIO_SECRET_KEY MINIO_BUCKET MINIO_REGION
+mod db;
 mod demo;
 mod model;
 mod s3;
@@ -13,7 +14,6 @@ use anyhow::{Context, Result};
 use model::ProjectRecord;
 use sha2::{Digest, Sha256};
 use std::{env, fs, path::PathBuf};
-use tokio_postgres::NoTls;
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -32,12 +32,7 @@ async fn main() -> Result<()> {
     files.sort();
 
     let url = env::var("DATABASE_URL").context("DATABASE_URL is not set")?;
-    let (mut db, conn) = tokio_postgres::connect(&url, NoTls).await?;
-    tokio::spawn(async move {
-        if let Err(e) = conn.await {
-            eprintln!("postgres connection error: {e}");
-        }
-    });
+    let mut db = db::connect(&url).await?;
 
     let minio = if no_minio { None } else { Some(minio_from_env()?) };
     let http = reqwest::Client::new();
@@ -76,12 +71,7 @@ async fn gen_demo(args: &[String]) -> Result<()> {
         None => 42,
     };
     let url = env::var("DATABASE_URL").context("DATABASE_URL is not set")?;
-    let (mut db, conn) = tokio_postgres::connect(&url, NoTls).await?;
-    tokio::spawn(async move {
-        if let Err(e) = conn.await {
-            eprintln!("postgres connection error: {e}");
-        }
-    });
+    let mut db = db::connect(&url).await?;
     let today = chrono::Utc::now().date_naive();
     let (sales, listings) = demo::run(&mut db, seed, today).await?;
     println!("DEMO DATA: generated {sales} registered transactions and {listings} asking prices (seed {seed}); all rows flagged is_demo");
